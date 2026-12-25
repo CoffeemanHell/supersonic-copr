@@ -38,6 +38,11 @@ jobs:
           
           tar czf supersonic-$VER.tar.gz supersonic-$VER
 
+          # Upload before pushing the spec: the push starts a COPR build that downloads this file.
+          gh release create v$VER supersonic-$VER.tar.gz --repo $REPO \
+              --notes "Auto-generated source with vendor for $VER" || \
+          gh release upload v$VER supersonic-$VER.tar.gz --repo $REPO --clobber
+
           NEEDS_COMMIT=false
           if [ "$VER" != "$CUR" ]; then
             sed -i -E "s/^(Version:[[:space:]]+).*/\1$VER/" supersonic.spec
@@ -59,14 +64,8 @@ jobs:
             git commit -am "Bump/Update Supersonic to v$VER"
             git push
           fi
-          SHA=$(git rev-parse HEAD)
 
-          gh release create v$VER supersonic-$VER.tar.gz \
-              --repo $REPO --target "$SHA" \
-              --notes "Auto-generated source with vendor for $VER" || \
-          gh release upload v$VER supersonic-$VER.tar.gz --repo $REPO --clobber
-
-          # Only after the new release is up, so a failed run never deletes the current one.
+          # Only after the new release and spec are up, so a failed run never deletes the current one.
           if [ -n "$CUR" ] && [ "$VER" != "$CUR" ]; then
             echo "Removing old version (v$CUR) release and tag..."
             gh release delete v$CUR --repo $REPO --yes || true
