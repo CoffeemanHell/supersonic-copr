@@ -20,8 +20,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
-          TAG=$(curl -fsSL https://api.github.com/repos/supersonic-app/supersonic/releases/latest | jq -r .tag_name)
+          set -eo pipefail
+          TAG=$(gh api repos/supersonic-app/supersonic/releases/latest -q .tag_name)
           VER=${TAG#v}
           CUR=$(grep -m1 '^Version:' supersonic.spec | awk '{print $2}')
           REPO="${{ github.repository }}"
@@ -30,14 +30,8 @@ jobs:
             [ "$VER" = "$CUR" ] && { echo "Everything is up to date"; exit 0; }
           fi
 
-          if [ -n "$CUR" ] && [ "$VER" != "$CUR" ]; then
-            echo "Removing old version (v$CUR) release and tag..."
-            gh release delete v$CUR --repo $REPO --yes || true
-            git push origin :refs/tags/v$CUR || true
-          fi
-
           echo "Downloading source code and adding vendor..."
-          curl -sL https://github.com/supersonic-app/supersonic/archive/refs/tags/$TAG.tar.gz | tar xz
+          curl -fsSL https://github.com/supersonic-app/supersonic/archive/refs/tags/$TAG.tar.gz | tar xz
           cd supersonic-$VER
           go mod vendor
           cd ..
@@ -72,10 +66,9 @@ jobs:
               --notes "Auto-generated source with vendor for $VER" || \
           gh release upload v$VER supersonic-$VER.tar.gz --repo $REPO --clobber
 
+          # Only after the new release is up, so a failed run never deletes the current one.
           if [ -n "$CUR" ] && [ "$VER" != "$CUR" ]; then
+            echo "Removing old version (v$CUR) release and tag..."
             gh release delete v$CUR --repo $REPO --yes || true
             git push origin :refs/tags/v$CUR || true
           fi
-
-          gh release create v$VER supersonic-$VER.tar.gz --repo $REPO --notes "Auto-generated source with vendor for $VER" || \
-          gh release upload v$VER supersonic-$VER.tar.gz --repo $REPO --clobber
